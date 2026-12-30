@@ -389,7 +389,7 @@ function markView(item,external=false){
   return div;
 }
 function createPanel(mode) {
-  const remote=true;
+  const remote=!!location.hash.match(/^#sala=/);
   document.body.className=mode;
   const mount=$('bingo');
   mount.innerHTML=`<main class="app">
@@ -483,6 +483,8 @@ function createPanel(mode) {
     }
   };
 }
+
+if(/^#sala=/.test(location.hash)){
 ;(()=>{
   'use strict';
   const roomPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -723,4 +725,425 @@ function createPanel(mode) {
   update();refresh();
 })();
 
+}else{
+/* Browser participant. The desktop pins one database before exporting this page.
+   No URL parameter, QR text or browser storage can redirect phone submissions. */
+const firebaseViewer = (()=>{
+  'use strict';
+  const db='https://bingo-ss-2027-default-rtdb.firebaseio.com';
+  const allowed=/^https:\/\/[a-z0-9][a-z0-9-]{0,62}(?:\.firebaseio\.com|\.[a-z0-9-]+\.firebasedatabase\.app)$/;
+  const base=db+'/bingoSS/';
+  const storageKey='bingo.participante.firebase.'+db;
+  const key64=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+  const key32=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+  const validity=90000;
+  const offline='Não foi possível confirmar a conexão. Confira a internet e tente novamente.';
+  const error=(message,status=503)=>Object.assign(new Error(message),{status});
+  const renew=()=>error('Cadastre seu telefone novamente.',401);
+  const available=()=>navigator.onLine!==false;
+  let record=null,current=false,ready=false,source=null,revision=0,errors=0;
+  let reconnectTimer,watchdog,fallbackTimer,expiryTimer,notifyTimer;
+  let refresh=null,skew=0,timeKnown=false,syncing=false,pulseSource=-1,checkedAt=0;
+  const logos=new Map(),pending=new Map(),retryLogo=new Map();
+  let registration=null;
+  try{registration=JSON.parse(sessionStorage.getItem(storageKey+'.sessao')||'null')}catch{}
+  function saveRegistration(data){
+    registration=data;
+    try{
+      if(data)sessionStorage.setItem(storageKey+'.sessao',JSON.stringify(data));
+      else sessionStorage.removeItem(storageKey+'.sessao');
+    }catch{}
+  }
+  function validPlayer(token){
+    return key64(token)&&registration?.token===token&&key32(record?.sessao)&&record.sessao===registration.sessao;
+  }
+  function notify(){
+    if(!refresh)return;
+    clearTimeout(notifyTimer);
+    notifyTimer=setTimeout(refresh,0);
+  }
+  function alive(){
+    const age=Date.now()+skew-record?.pulso;
+    return current&&ready&&record&&typeof record.pulso==='number'&&age>=-5000&&age<validity;
+  }
+  function expiry(){
+    clearTimeout(expiryTimer);
+    if(alive())expiryTimer=setTimeout(notify,Math.max(1,record.pulso+validity-Date.now()-skew+5));
+  }
+  async function send(path,payload){
+    if(!allowed.test(db)||!available())throw error(offline);
+    const ctl=new AbortController(),writing=payload!==undefined;
+    const timeout=setTimeout(()=>ctl.abort(),writing?12000:8000);
+    const started=Date.now();
+    try{
+      const res=await fetch(base+path+'.json'+(writing?'?print=silent':''),{
+        mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',
+        signal:ctl.signal,redirect:writing?'error':'follow',
+        ...(writing?{method:'PUT',body:JSON.stringify(payload),headers:{'Content-Type':'application/json'}}:{})
+      });
+      if(!res.ok){
+        if(res.status===429)throw error('Muitos acessos. Aguarde um pouco e tente de novo.',429);
+        if(res.status===401||res.status===403)throw error('A solicitação foi recusada. Confira a transmissão com a organização.',res.status);
+        throw error(offline,res.status);
+      }
+      // The Date header is sometimes unavailable to cross-origin JavaScript.
+      const stamp=Date.parse(res.headers?.get('Date')||'');
+      if(Number.isFinite(stamp)&&Date.now()-started<5000){
+        skew=stamp+500-(started+Date.now())/2;
+        timeKnown=true;expiry();
+      }
+      return writing?true:await res.json();
+    }catch(e){throw e?.status?e:error(offline)}
+    finally{clearTimeout(timeout)}
+  }
+  async function checkClock(){
+    if(syncing||timeKnown||Date.now()-checkedAt<60000)return;
+    checkedAt=Date.now();
+    syncing=true;
+    try{await send('publico/ativo/pulso');if(timeKnown)notify()}catch{}
+    finally{syncing=false}
+  }
+
+  // Only allow the known public record. Never apply incoming path components
+  // to prototypes. RTDB patch paths can contain more than one component.
+  const fields=new Set(['sessao','version','round','ball','pulso','json']);
+  function apply(path,value){
+    if(typeof path!=='string'||path.length>512)throw error(offline);
+    const parts=path.split('/').filter(Boolean);
+    if(!parts.length){record=value;return}
+    if(!fields.has(parts[0])||parts.some(k=>k==='__proto__'||k==='prototype'||k==='constructor'))return;
+    if(!record||typeof record!=='object')record=Object.create(null);
+    let dest=record;
+    for(const key of parts.slice(0,-1)){
+      if(!Object.hasOwn(dest,key)||!dest[key]||typeof dest[key]!=='object')dest[key]=Object.create(null);
+      dest=dest[key];
+    }
+    const key=parts.at(-1);
+    if(value===null)delete dest[key];else dest[key]=value;
+  }
+  function accept(path,value,patch=false){
+    const previous=record?.pulso;
+    if(patch&&value!==null&&typeof value==='object'){
+      for(const [key,entry] of Object.entries(value))apply(path+'/'+key,entry);
+    }else apply(path,value);
+    if(record!==null&&(!record||typeof record!=='object'||Array.isArray(record)))throw error(offline);
+    if(registration&&(!record||record.sessao!==registration.sessao)){
+      saveRegistration(null);
+      try{sessionStorage.removeItem(storageKey)}catch{}
+    }
+    current=ready=true;
+    const pulso=record?.pulso;
+    if(Number.isFinite(pulso)&&!timeKnown){
+      // A new server timestamp on an existing stream gives us a second
+      // independent clock reference even when Date is hidden by CORS.
+      if(revision===pulseSource&&Number.isFinite(previous)&&pulso>previous&&Math.abs(Date.now()+skew-pulso)>5000){
+        skew=pulso-Date.now();timeKnown=true;
+      }else if(!alive())checkClock();
+      pulseSource=revision;
+    }
+    expiry();
+    notify();
+  }
+  function close(){
+    ++revision;
+    clearTimeout(reconnectTimer);clearTimeout(watchdog);clearTimeout(fallbackTimer);
+    if(source){source.close();source=null}
+  }
+  function suspend(){
+    close();current=false;notify();
+  }
+  // Read just this one public node when event streaming is unavailable.
+  // The viewer's normal refresh loop never polls a healthy database stream.
+  async function fallback(id){
+    if(id!==revision)return;
+    try{
+      const value=await send('publico/ativo');
+      if(id!==revision)return;
+      accept('/',value);
+    }catch{
+      if(id!==revision)return;
+      current=false;notify();
+    }
+    fallbackTimer=setTimeout(()=>fallback(id),document.hidden?18000:current?5000:12000);
+  }
+  function retry(id){
+    if(id!==revision)return;
+    close();
+    current=false;notify();
+    if(!available())return;
+    const next=revision;
+    errors=Math.min(6,errors+1);
+    if(errors>1)fallback(next);
+    reconnectTimer=setTimeout(()=>{if(next===revision)connect()},Math.min(60000,1600*2**(errors-1))+Math.random()*600);
+  }
+  function connect(){
+    close();
+    if(!allowed.test(db)||!available()){current=false;notify();return}
+    const id=revision;
+    if(typeof EventSource!=='function'){fallback(id);return}
+    let src;
+    try{src=new EventSource(base+'publico/ativo.json',{withCredentials:false})}
+    catch{fallback(id);return}
+    source=src;
+    function arm(ms){
+      clearTimeout(watchdog);
+      watchdog=setTimeout(()=>retry(id),ms);
+    }
+    arm(15000);
+    const failed=()=>retry(id);
+    src.onerror=failed;
+    for(const name of ['cancel','auth_revoked'])src.addEventListener(name,failed);
+    src.addEventListener('keep-alive',()=>{if(id===revision)arm(65000)});
+    for(const name of ['put','patch'])src.addEventListener(name,event=>{
+      if(id!==revision)return;
+      try{
+        const msg=JSON.parse(event.data);
+        if(typeof msg.path!=='string'||!Object.hasOwn(msg,'data'))throw error(offline);
+        accept(msg.path,msg.data,name==='patch');
+        errors=0;arm(65000);
+      }catch{failed()}
+    });
+  }
+  function start(fn){
+    refresh=fn;
+    window.addEventListener('online',connect);
+    window.addEventListener('offline',suspend);
+    window.addEventListener('pagehide',suspend);
+    window.addEventListener('pageshow',e=>{if(e.persisted)connect()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)connect()});
+    connect();
+  }
+  function logo(hash){
+    if(!key64(hash))return '';
+    if(logos.has(hash))return logos.get(hash);
+    if(pending.has(hash)||retryLogo.get(hash)>Date.now())return '';
+    pending.set(hash,send('publico/logos/'+hash).then(data=>{
+      if(typeof data!=='string'||data.length>180000||!/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data))throw error(offline);
+      if(logos.size>=90)logos.delete(logos.keys().next().value);
+      logos.set(hash,data);retryLogo.delete(hash);
+      notify();
+    }).catch(()=>{
+      if(retryLogo.size>=90)retryLogo.delete(retryLogo.keys().next().value);
+      retryLogo.set(hash,Date.now()+15000);
+    }).finally(()=>pending.delete(hash)));
+    return '';
+  }
+  async function read(){
+    if(!ready||!current||!available())throw error(offline);
+    if(!alive())return {live:false};
+    const {version,json,sessao}=record;
+    if(!key32(sessao)||!key64(version)||typeof json!=='string'||json.length>1048576)throw error(offline);
+    const state=JSON.parse(json);
+    if(!state||!Array.isArray(state.draws)||!Array.isArray(state.prizes)||!Array.isArray(state.sponsors)||!Array.isArray(state.support))throw error(offline);
+    const marks=[...state.sponsors,...state.support];
+    if(marks.length>20)throw error(offline);
+    const images=[];
+    for(const item of marks){
+      if(typeof item?.name!=='string')throw error(offline);
+      const hash=item.logo;
+      item.logo=logo(hash);
+      if(pending.has(hash))images.push([item,hash,pending.get(hash)]);
+    }
+    // Do not hold back a freshly called number on slow cellular connections.
+    if(images.length){
+      await Promise.race([Promise.all(images.map(entry=>entry[2])),new Promise(resolve=>setTimeout(resolve,180))]);
+      for(const [item,hash] of images)item.logo=logos.get(hash)||'';
+      if(record?.json!==json||record?.version!==version||!alive())return read();
+    }
+    return {live:true,state,version};
+  }
+  async function request(path,data){
+    if(path==='live')return read();
+    if(!alive()||!available()||!key32(record.sessao))throw error('Aguarde a transmissão voltar ao vivo.');
+    const {sessao,version,ball}=record;
+    if(path==='register'){
+      const phone=data?.phone;
+      if(typeof phone!=='string'||!/^[1-9]{2}[0-9]{8,9}$/.test(phone))throw error('Informe o telefone com DDD.',400);
+      const player=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
+      await send('cadastros/'+player,{phone,sessao});
+      if(sessao!==record?.sessao)throw renew();
+      saveRegistration({token:player,sessao});
+      return {ok:true,player};
+    }
+    if(path!=='bingo'||!validPlayer(data?.player))throw renew();
+    if(!key64(version)||data.version!==version)throw error('A rodada mudou. Confira a cartela.',409);
+    if(!Number.isInteger(ball)||ball<1||ball>75)throw error('Aguarde a primeira bola da rodada.',409);
+    if(registration.sent===version)throw error('Seu aviso já foi enviado nesta rodada.',409);
+    try{
+      await send('avisos/'+version+'/'+data.player,{ball,at:{'.sv':'timestamp'}});
+    }catch(e){
+      if(!validPlayer(data.player))throw renew();
+      if(e.status===401||e.status===403){
+        if(record?.version!==version||record?.ball!==ball)throw error('A rodada ou a bola mudou. Confira a cartela.',409);
+        throw error('Não foi possível confirmar o aviso. Se já enviou, fale com a organização. Caso contrário, cadastre-se novamente.',401);
+      }
+      throw e;
+    }
+    if(validPlayer(data.player))saveRegistration({...registration,sent:version});
+    return {ok:true};
+  }
+  return {start,request,validPlayer,storageKey};
+})();
+
+;(()=>{
+  'use strict';
+  const direct=true,storageKey=firebaseViewer.storageKey;
+  async function request(path,data){return firebaseViewer.request(path,data)}
+  const validPlayer=x=>typeof x==='string'&&/^[a-f0-9]{64}$/i.test(x);
+  let player='',live=false,version='',sent='',posting=false,running=false,last='',failures=0,connected=false,timer;
+  try{const saved=sessionStorage.getItem(storageKey);if(validPlayer(saved))player=saved}catch{}
+  function remember(value){
+    player=value;
+    try{if(value)sessionStorage.setItem(storageKey,value);else sessionStorage.removeItem(storageKey)}catch{}
+  }
+  const paint=createPanel('viewer');
+  $('share').hidden=true;$('full').hidden=true;
+  const action=document.createElement('button');
+  action.id='playerAction';action.className='btn primary';action.type='button';
+  const notice=document.createElement('p');notice.id='playerNotice';notice.setAttribute('role','status');
+  document.querySelector('.actions').append(action);
+  $('bingo').append(notice);notice.hidden=true;
+  const empty=emptyGame();
+  paint(empty,true);
+  function notify(text){
+    clearTimeout(notify.timer);notice.textContent=text;notice.hidden=false;
+    notify.timer=setTimeout(()=>notice.hidden=true,5600);
+  }
+  function update(){
+    const done=!!version&&sent===version;
+    action.disabled=posting||!live||done;
+    action.className='btn '+(done?'playerDone':player?'playerReady':'primary');
+    action.textContent=done?'Aviso enviado':player?'BINGO':'Cadastrar telefone';
+    if($('confirmBingo'))$('confirmBingo').disabled=posting||!live||done;
+    if($('registerSubmit'))$('registerSubmit').disabled=posting||!live;
+  }
+  function setPosting(value){
+    posting=value;
+    $('dismiss').disabled=value;update();
+  }
+  $('dialog').addEventListener('cancel',e=>{if(posting)e.preventDefault()});
+  const previousClick=$('dialog').onclick;
+  $('dialog').onclick=e=>{if(!posting)previousClick(e)};
+  $('dialog').addEventListener('close',()=>{
+    const phone=$('playerPhone');if(phone)phone.value='';
+  });
+  function phoneDigits(text){
+    if(!/^\+?[0-9.()\s-]+$/.test(text.trim()))return '';
+    let digits=text.replace(/\D/g,'');
+    if(text.trim().startsWith('+')||digits.length>11){
+      if(!digits.startsWith('55'))return '';
+      digits=digits.slice(2);
+    }
+    return /^[1-9]{2}\d{8,9}$/.test(digits)?digits:'';
+  }
+  function register(message=''){
+    const content=dialog('Cadastrar telefone','playerDialog');
+    content.innerHTML=`<form id="registration" autocomplete="off">
+      <p>Cadastre seu telefone para avisar quando completar a cartela. Você pode acompanhar o jogo sem cadastro.</p>
+      <label for="playerPhone">Telefone com DDD</label>
+      <input id="playerPhone" type="tel" inputmode="tel" required autocomplete="off" maxlength="25" placeholder="(12) 99999-9999">
+      <p class="playerConsent">Ao cadastrar, você envia seu telefone ao organizador pelo Google Firebase para a conferência do bingo. O telefone fica restrito à organização. A exclusão ocorre ao encerrar com internet ou na próxima transmissão. Sem SMS.</p>
+      <p class="playerError" id="playerError" role="alert"></p>
+      <button class="btn primary" type="submit" id="registerSubmit">Cadastrar</button></form>`;
+    $('playerError').textContent=message;
+    $('playerPhone').focus();
+    $('registration').onsubmit=async e=>{
+      e.preventDefault();
+      if(posting||!live)return;
+      const phone=phoneDigits($('playerPhone').value);
+      if(!phone){
+        $('playerError').textContent='Informe o DDD e o telefone com 10 ou 11 dígitos.';
+        $('playerPhone').focus();return;
+      }
+      $('playerError').textContent='';setPosting(true);
+      $('registerSubmit').textContent='Cadastrando…';
+      try{
+        const data=await request('register',{phone});
+        if(!data.ok||!validPlayer(data.player))throw Error('Cadastro não confirmado. Tente novamente.');
+        remember(data.player);
+        $('playerPhone').value='';
+        $('dialog').close();
+        notify('Cadastro confirmado. Quando completar sua cartela, toque em BINGO.');
+      }catch(e){$('playerError').textContent=e.message}
+      finally{setPosting(false);$('registerSubmit').textContent='Cadastrar'}
+    };
+  }
+  function claim(){
+    const requested=version;
+    const el=dialog('Confirmar bingo?','playerDialog');
+    el.innerHTML=`<p>Você completou a cartela? O organizador receberá seu aviso para conferir o resultado.</p>
+      <p class="playerError" id="playerError" role="alert"></p>`;
+    $('dialogFooter').innerHTML='<button type="button" class="btn" id="claimCancel">Cancelar</button><button type="button" class="btn primary" id="confirmBingo">Enviar aviso</button>';
+    $('claimCancel').onclick=()=>$('dialog').close();
+    $('confirmBingo').onclick=async()=>{
+      if(posting||!live||requested!==version||sent===version||!player)return;
+      $('playerError').textContent='';setPosting(true);
+      $('claimCancel').disabled=true;$('confirmBingo').textContent='Enviando…';
+      let reset=false;
+      try{
+        const data=await request('bingo',{player,version:requested});
+        if(!data.ok)throw Error('Não foi possível confirmar seu aviso. Tente novamente.');
+        sent=requested;
+        $('dialog').close();
+        notify(requested===version?'Aviso enviado. Aguarde a conferência do organizador.':'Seu aviso foi recebido para a rodada anterior.');
+      }catch(e){
+        if(e.status===401||/cadast|jogador inv|identifica|credencial|expirou/i.test(e.message)){
+          remember('');reset=true;
+        }else if(requested!==version){
+          $('dialog').close();notify('A rodada mudou. Confira sua cartela novamente.');
+        }else if(/já .*(envi|recebid|registrad|avis)/i.test(e.message)){
+          sent=requested;$('dialog').close();notify('Seu aviso já foi recebido. Aguarde a conferência.');
+        }else $('playerError').textContent=e.message;
+      }finally{
+        setPosting(false);$('claimCancel').disabled=false;$('confirmBingo').textContent='Enviar aviso';
+      }
+      if(reset){
+        $('dialog').close();
+        notify('Cadastre seu telefone novamente para enviar o aviso.');
+      }
+    };
+  }
+  action.onclick=()=>{
+    if(posting||!live||sent===version)return;
+    notice.hidden=true;
+    if(player)claim();else register();
+  };
+  async function refresh(){
+    if(running)return;
+    running=true;clearTimeout(timer);
+    try{
+      const data=await request('live');
+      if(data.live&&player&&!firebaseViewer.validPlayer(player)){
+        remember('');sent='';if($('dialog').open&&$('confirmBingo')&&!posting)$('dialog').close();
+      }
+      if(typeof data?.live!=='boolean')throw Error();
+      if(data.live&&(!data.state||typeof data.version!=='string'||!data.version))throw Error();
+      const received=data.live?data.state:empty;
+      const stateKey=JSON.stringify([data.live,received]);
+      if(stateKey!==last){paint(received,!data.live);last=stateKey}
+      if(data.live&&version&&version!==data.version){
+        if($('dialog').open&&$('confirmBingo')&&!posting)$('dialog').close();
+        notify('Nova rodada. Confira os números da sua cartela.');
+      }
+      if(data.live)version=data.version;
+      live=data.live;failures=0;connected=true;
+      if(live)showStatus('Ao vivo','live');else showStatus('Aguardando','pending');
+    }catch{
+      failures++;live=false;showStatus('Reconectando…','error');
+      if(!connected&&failures>=3){
+        $('welcomeTitle').textContent='Aguardando conexão';
+        $('welcomeHint').textContent='Confira sua internet. O painel tentará reconectar sozinho.';
+      }
+    }finally{
+      running=false;update();
+      const delay=failures?Math.min(20000,2500*2**Math.min(failures,3)):2500;
+      timer=setTimeout(refresh,document.hidden?Math.max(10000,delay):delay);
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+  window.addEventListener('online',refresh);
+  update();firebaseViewer.start(refresh);refresh();
+})();
+
+}
 </script></body></html>
