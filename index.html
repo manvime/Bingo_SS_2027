@@ -323,14 +323,61 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
- */</style></head><body><div id="bingo"><div class="loading">Abrindo o painel…</div></div><script>
+ */.viewer .actions #playerAction.playerBlocked:disabled{background:#f7eaea;color:#922337;opacity:1;border-color:#f5cbce}
+.playerDialog p.playerConsent{font-size:13px;color:#455b7f}
+.playerDialog input{font-variant-numeric:tabular-nums}
+.playerDialog .playerError{line-height:1.45}
+@media(max-width:440px){
+ .playerDialog .dialogTop h2{font-size:19px}
+ .playerDialog #confirmBingo{flex:1}
+}
+
+@media(max-width:760px){
+ .viewer #featuredBlock h2{font-size:clamp(9px,2.55vw,11px);letter-spacing:.015em;text-wrap:balance}
+ .viewer .below .block:not(.awards){height:clamp(100px,26vw,154px);padding:8px}
+ .viewer #grid{height:clamp(360px,min(54dvh,calc(100dvh - 365px)),615px)}
+ .viewer .tile{font-size:clamp(14px,min(4.8cqw,4.42cqh),24px)}
+}
+
+.viewer .awards.hasPrices{grid-template-rows:auto minmax(0,2.18fr) minmax(0,1fr);row-gap:clamp(4px,.38vw,10px)}
+#cardPrices{display:flex;gap:clamp(5px,.52vw,12px);container-type:size;min-height:0;min-width:0}
+.cardOffer{flex:1;min-width:0;display:flex;justify-content:center;align-items:center;gap:min(2.1cqw,17cqh);background:#edf4ff;color:#124cba;border-radius:clamp(8px,.65vw,16px);white-space:nowrap}
+.cardOffer .icon{font-size:min(6.1cqw,45cqh);color:#245ec8}
+.cardOffer span,.cardOffer strong{display:block}
+.cardOffer span{font-size:max(10px,min(3.6cqw,26cqh));font-weight:600;line-height:1.15;color:#395a8c}
+.cardOffer strong{font-size:max(12px,min(5.2cqw,37cqh));letter-spacing:-.032em;line-height:1.2;margin-top:.07em}
+.cardOffer.large strong{font-size:max(11px,min(4.6cqw,34cqh))}
+@container (width < 335px){
+ .cardOffer.large .icon{display:none}
+ .cardOffer.large{text-align:center}
+}
+@media(min-width:761px){
+ .viewer .hasPrices .prize small{font-size:min(4.55cqw,12.4cqh)}
+ .viewer .hasPrices .prize strong{font-size:min(6cqw,17cqh)}
+ .viewer .hasPrices .prize strong.long{font-size:min(4.15cqw,12cqh)}
+}
+@media(max-width:760px){
+ .viewer .below .awards.hasPrices{height:154px;grid-template-rows:auto minmax(0,1fr) 51px}
+ .viewer .hasPrices #prizes{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .viewer .hasPrices .prize>div:last-child{min-width:0}
+ .viewer .hasPrices .prize strong.long{font-size:clamp(10px,2.9vw,12px)}
+ .viewer .hasPrices .prize small{font-size:12px}
+ .viewer .hasPrices .prize strong:not(.long){font-size:clamp(13px,3.65vw,18px)}
+ .viewer .below .awards.hasPrices:not(.longPrize){height:134px;grid-template-rows:auto minmax(0,1fr) 47px}
+ .viewer .app:has(.hasPrices) #grid{height:clamp(340px,min(54dvh,calc(100dvh - 403px - clamp(100px,26vw,154px) - env(safe-area-inset-bottom,0px))),615px)}
+ .viewer .app:has(.hasPrices) .tile{font-size:clamp(14px,min(4.8cqw,4.33cqh),24px)}
+}
+</style></head><body><div id="bingo"><div class="loading">Abrindo o painel…</div></div><script>
 "use strict";
 const $=id=>document.getElementById(id);
 const digits=n=>String(n).padStart(2,'0');
 const letter=n=>'BINGO'[Math.floor((n-1)/15)];
 const ballLabel=n=>letter(n)+' '+digits(n);
 const emptyGame=()=>({title:"Bingo São Sebastião",round:1,draws:[],prizes:['',''],sponsors:[],support:[]});
+const ticketCard='<rect x="3" y="2" width="18" height="20" rx="2.5" fill="#fff" stroke-width="1.6"/><path d="M3 7h18" stroke-width="1.5"/><path d="M7.5 11h.1m4.4 0h.1m4.4 0h.1m-9.1 4h.1m4.4 0h.1m4.4 0h.1m-9.1 4h.1m4.4 0h.1m4.4 0h.1" stroke-width="1.9"/>';
 const paths={
+  ticket:ticketCard,
+  tickets:'<g transform="translate(6 .3) scale(.81)">'+ticketCard+'</g><g transform="translate(-1.5 5.5) scale(.81)">'+ticketCard+'</g>',
   lock:'<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>',
   bell:'<path d="M6 9a6 6 0 0 1 12 0c0 5 3 6 3 8H3c0-2 3-3 3-8m4 11a3 3 0 0 0 4 0"/>',
   share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.4 6.8-3.9M8.6 13.5l6.8 4"/>',
@@ -388,8 +435,24 @@ function markView(item,external=false){
   } else plain();
   return div;
 }
+const formatPrice=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function displayPrices(prices){
+  const valid=n=>Number.isInteger(n)&&n>0&&n<=99999999;
+  const single=valid(prices?.single);
+  const bundle=valid(prices?.bundle)&&Number.isInteger(prices.count)&&prices.count>=2&&prices.count<=999;
+  const group=$('cardPrices');
+  group.hidden=!single&&!bundle;
+  group.parentNode.classList.toggle('hasPrices',!group.hidden);
+  $('bundleCount').textContent=bundle?prices.count+' cartelas':'';
+  for(const [key,visible] of [['single',single],['bundle',bundle]]){
+    const row=$(key+'Offer');
+    row.hidden=!visible;
+    row.classList.toggle('large',visible&&prices[key]>=100000);
+    $(key+'Price').textContent=visible?'R$ '+formatPrice.format(prices[key]/100):'';
+  }
+}
 function createPanel(mode) {
-  const remote=!!location.hash.match(/^#sala=/);
+  const remote=false;
   document.body.className=mode;
   const mount=$('bingo');
   mount.innerHTML=`<main class="app">
@@ -410,7 +473,11 @@ function createPanel(mode) {
       <div class="welcome" id="welcome"><div><h2 id="welcomeTitle"></h2><p id="welcomeHint"></p></div>
       <div class="cluster" aria-hidden="true"><i>45</i><i>7</i><i>18</i></div></div>
       <div class="block awards"><h2>Prêmios da rodada</h2>
-      <div id="prizes">${[1,2].map(n=>'<div class="prize"><div class="cup">'+icon('award')+'</div><div><small>'+n+'º prêmio</small><strong id="prize'+n+'"></strong></div></div>').join('')}</div></div>
+      <div id="prizes">${[1,2].map(n=>'<div class="prize"><div class="cup">'+icon('award')+'</div><div><small>'+n+'º prêmio</small><strong id="prize'+n+'"></strong></div></div>').join('')}</div>
+      <div id="cardPrices" role="group" aria-label="Preços das cartelas" hidden>
+        <div class="cardOffer" id="singleOffer" hidden>${icon('ticket')}<div><span>1 cartela</span><strong id="singlePrice"></strong></div></div>
+        <div class="cardOffer" id="bundleOffer" hidden>${icon('tickets')}<div><span id="bundleCount"></span><strong id="bundlePrice"></strong></div></div>
+      </div></div>
     </section>
   </main>
   <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialogTop"><h2 id="dialogTitle"></h2>${button('dismiss','close','Fechar','square',true)}</div>
@@ -458,6 +525,8 @@ function createPanel(mode) {
       p.textContent=s.prizes[i-1]||'A anunciar';
       p.className=(s.prizes[i-1]?'':'muted ')+(p.textContent.length>23?'long':'');
     });
+    displayPrices(s.prices);
+    $('cardPrices').parentNode.classList.toggle('longPrize',s.prizes.some(item=>item?.length>14));
     const remaining=75-d.length;
     $('remaining').textContent=remaining===0?'Todas sorteadas':remaining===1?'Resta 1 bola':'Restam '+remaining+' bolas';
     const active=s.sponsors[0];
@@ -484,248 +553,6 @@ function createPanel(mode) {
   };
 }
 
-if(/^#sala=/.test(location.hash)){
-;(()=>{
-  'use strict';
-  const roomPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  const validCode=text=>text.length>=3&&text.length<=63&&roomPattern.test(text);
-  const roomHost=host=>host.endsWith('.trycloudflare.com')&&validCode(host.slice(0,-'.trycloudflare.com'.length));
-  const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&['http:','https:'].includes(location.protocol);
-  const direct=local||(roomHost(location.hostname)&&location.protocol==='https:'&&!location.port);
-  function parseRoom(input){
-    const text=input.trim().toLowerCase();
-    if(validCode(text))return text;
-    if(/^#?sala=/.test(text)){
-      const value=text.replace(/^#?sala=/,'');
-      return validCode(value)?value:'';
-    }
-    try{
-      const url=new URL(text);
-      if(url.protocol!=='https:'||url.username||url.password||url.port)return '';
-      if(roomHost(url.hostname))return url.hostname.split('.')[0];
-      if(url.origin===location.origin||url.hostname==='manvime.github.io'){
-        const match=url.hash.match(/^#sala=([a-z0-9-]+)$/);
-        if(match&&validCode(match[1]))return match[1];
-      }
-    }catch{}
-    return '';
-  }
-  function join(error=''){
-    document.body.className='viewer joinView';
-    $('bingo').innerHTML=`<main class="joinWrap">
-      <section class="joinBox">
-        <div class="joinMark" aria-hidden="true"><b>7</b></div>
-        <h1>Bingo São Sebastião</h1>
-        <p>Para acompanhar o sorteio, use o código ou o link recebido do organizador.</p>
-        <form id="joinForm" autocomplete="off">
-          <label for="joinCode">Código ou link da sala</label>
-          <input id="joinCode" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="500" placeholder="Cole o código ou o link" required>
-          <p role="alert" id="joinError" class="playerError"></p>
-          <button class="btn primary" id="joinSubmit" type="submit">Entrar na sala</button>
-        </form>
-        <p class="joinNote">Você pode assistir sem se cadastrar.</p>
-      </section></main>`;
-    $('joinError').textContent=error;
-    $('joinForm').onsubmit=e=>{
-      e.preventDefault();
-      const code=parseRoom($('joinCode').value);
-      if(!code){
-        $('joinError').textContent='Confira o código da sala ou cole o link completo do organizador.';
-        $('joinCode').focus();return;
-      }
-      location.hash='sala='+code;
-      if(location.protocol!=='file:')history.replaceState(null,'',location.pathname+'#sala='+code);
-      location.reload();
-    };
-  }
-  const room=parseRoom(location.hash);
-  if(!direct&&!room){
-    join(location.hash?'O código do link é inválido. Peça o código atual ao organizador.':'');
-    return;
-  }
-  if(!direct)window.addEventListener('hashchange',()=>location.reload());
-  const base=direct?location.origin:'https://'+room+'.trycloudflare.com';
-  globalThis.bingoBase=base;
-  const storageKey='bingo.participante.'+base;
-  const validPlayer=x=>typeof x==='string'&&/^[a-f0-9]{64}$/i.test(x);
-  let player='',live=false,version='',sent='',posting=false,running=false,last='',failures=0,connected=false,timer;
-  try{const saved=sessionStorage.getItem(storageKey);if(validPlayer(saved))player=saved}catch{}
-  function remember(value){
-    player=value;
-    try{if(value)sessionStorage.setItem(storageKey,value);else sessionStorage.removeItem(storageKey)}catch{}
-  }
-  async function request(path,data){
-    const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),data?12000:8500);
-    try{
-      const response=await fetch(base+'/api/'+path,{
-        method:data?'POST':'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',
-        referrerPolicy:'no-referrer',signal:controller.signal,
-        ...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
-      });
-      const body=await response.json();
-      if(!response.ok||body?.ok===false){
-        const err=Error(typeof body?.error==='string'?body.error:'O organizador não recebeu a solicitação. Tente novamente.');
-        err.status=response.status;
-        throw err;
-      }
-      return body;
-    }catch(e){
-      if(e.status)throw e;
-      throw Error('Não foi possível confirmar a conexão. Confira a internet e tente de novo.');
-    }finally{clearTimeout(timeout)}
-  }
-  const paint=createPanel('viewer');
-  $('share').hidden=true;$('full').hidden=true;
-  const action=document.createElement('button');
-  action.id='playerAction';action.className='btn primary';action.type='button';
-  const notice=document.createElement('p');notice.id='playerNotice';notice.setAttribute('role','status');
-  document.querySelector('.actions').append(action);
-  $('bingo').append(notice);notice.hidden=true;
-  const empty=emptyGame();
-  paint(empty,true);
-  function notify(text){
-    clearTimeout(notify.timer);notice.textContent=text;notice.hidden=false;
-    notify.timer=setTimeout(()=>notice.hidden=true,5600);
-  }
-  function update(){
-    const done=!!version&&sent===version;
-    action.disabled=posting||!live||done;
-    action.className='btn '+(done?'playerDone':player?'playerReady':'primary');
-    action.textContent=done?'Aviso enviado':player?'BINGO':'Cadastrar telefone';
-    if($('confirmBingo'))$('confirmBingo').disabled=posting||!live||done;
-    if($('registerSubmit'))$('registerSubmit').disabled=posting||!live;
-  }
-  function setPosting(value){
-    posting=value;
-    $('dismiss').disabled=value;update();
-  }
-  $('dialog').addEventListener('cancel',e=>{if(posting)e.preventDefault()});
-  const previousClick=$('dialog').onclick;
-  $('dialog').onclick=e=>{if(!posting)previousClick(e)};
-  $('dialog').addEventListener('close',()=>{
-    const phone=$('playerPhone');if(phone)phone.value='';
-  });
-  function phoneDigits(text){
-    if(!/^\+?[0-9.()\s-]+$/.test(text.trim()))return '';
-    let digits=text.replace(/\D/g,'');
-    if(text.trim().startsWith('+')||digits.length>11){
-      if(!digits.startsWith('55'))return '';
-      digits=digits.slice(2);
-    }
-    return /^[1-9]{2}\d{8,9}$/.test(digits)?digits:'';
-  }
-  function register(message=''){
-    const content=dialog('Cadastrar telefone','playerDialog');
-    content.innerHTML=`<form id="registration" autocomplete="off">
-      <p>Cadastre seu telefone para avisar quando completar a cartela. Você pode acompanhar o jogo sem cadastro.</p>
-      <label for="playerPhone">Telefone com DDD</label>
-      <input id="playerPhone" type="tel" inputmode="tel" required autocomplete="off" maxlength="25" placeholder="(12) 99999-9999">
-      <p class="playerConsent">Seu telefone será enviado ao organizador para conferir o bingo e apagado ao encerrar a transmissão. Sem SMS.</p>
-      <p class="playerError" id="playerError" role="alert"></p>
-      <button class="btn primary" type="submit" id="registerSubmit">Cadastrar</button></form>`;
-    $('playerError').textContent=message;
-    $('playerPhone').focus();
-    $('registration').onsubmit=async e=>{
-      e.preventDefault();
-      if(posting||!live)return;
-      const phone=phoneDigits($('playerPhone').value);
-      if(!phone){
-        $('playerError').textContent='Informe o DDD e o telefone com 10 ou 11 dígitos.';
-        $('playerPhone').focus();return;
-      }
-      $('playerError').textContent='';setPosting(true);
-      $('registerSubmit').textContent='Cadastrando…';
-      try{
-        const data=await request('register',{phone});
-        if(!data.ok||!validPlayer(data.player))throw Error('Cadastro não confirmado. Tente novamente.');
-        remember(data.player);
-        $('playerPhone').value='';
-        $('dialog').close();
-        notify('Cadastro confirmado. Quando completar sua cartela, toque em BINGO.');
-      }catch(e){$('playerError').textContent=e.message}
-      finally{setPosting(false);$('registerSubmit').textContent='Cadastrar'}
-    };
-  }
-  function claim(){
-    const requested=version;
-    const el=dialog('Confirmar bingo?','playerDialog');
-    el.innerHTML=`<p>Você completou a cartela? O organizador receberá seu aviso para conferir o resultado.</p>
-      <p class="playerError" id="playerError" role="alert"></p>`;
-    $('dialogFooter').innerHTML='<button type="button" class="btn" id="claimCancel">Cancelar</button><button type="button" class="btn primary" id="confirmBingo">Enviar aviso</button>';
-    $('claimCancel').onclick=()=>$('dialog').close();
-    $('confirmBingo').onclick=async()=>{
-      if(posting||!live||requested!==version||sent===version||!player)return;
-      $('playerError').textContent='';setPosting(true);
-      $('claimCancel').disabled=true;$('confirmBingo').textContent='Enviando…';
-      let reset=false;
-      try{
-        const data=await request('bingo',{player,version:requested});
-        if(!data.ok)throw Error('Não foi possível confirmar seu aviso. Tente novamente.');
-        sent=requested;
-        $('dialog').close();
-        notify(requested===version?'Aviso enviado. Aguarde a conferência do organizador.':'Seu aviso foi recebido para a rodada anterior.');
-      }catch(e){
-        if(e.status===401||/cadast|jogador inv|identifica|credencial|expirou/i.test(e.message)){
-          remember('');reset=true;
-        }else if(requested!==version){
-          $('dialog').close();notify('A rodada mudou. Confira sua cartela novamente.');
-        }else if(/já .*(envi|recebid|registrad|avis)/i.test(e.message)){
-          sent=requested;$('dialog').close();notify('Seu aviso já foi recebido. Aguarde a conferência.');
-        }else $('playerError').textContent=e.message;
-      }finally{
-        setPosting(false);$('claimCancel').disabled=false;$('confirmBingo').textContent='Enviar aviso';
-      }
-      if(reset){
-        $('dialog').close();
-        notify('Cadastre seu telefone novamente para enviar o aviso.');
-      }
-    };
-  }
-  action.onclick=()=>{
-    if(posting||!live||sent===version)return;
-    notice.hidden=true;
-    if(player)claim();else register();
-  };
-  async function refresh(){
-    if(running)return;
-    running=true;clearTimeout(timer);
-    try{
-      const data=await request('live');
-      if(typeof data?.live!=='boolean')throw Error();
-      if(data.live&&(!data.state||typeof data.version!=='string'||!data.version))throw Error();
-      const received=data.live?data.state:empty;
-      const stateKey=JSON.stringify([data.live,received]);
-      if(stateKey!==last){paint(received,!data.live);last=stateKey}
-      if(data.live&&version&&version!==data.version){
-        if($('dialog').open&&$('confirmBingo')&&!posting)$('dialog').close();
-        notify('Nova rodada. Confira os números da sua cartela.');
-      }
-      if(data.live)version=data.version;
-      live=data.live;failures=0;connected=true;
-      if(live)showStatus('Ao vivo','live');else showStatus('Aguardando','pending');
-    }catch{
-      failures++;live=false;showStatus('Reconectando…','error');
-      if(!connected&&!direct&&failures>=3){
-        $('welcomeTitle').textContent='Sala indisponível';
-        $('welcomeHint').textContent='Confira o link com o organizador. Tentaremos reconectar.';
-        if(!$('retryRoom')){
-          const a=document.createElement('a');a.id='retryRoom';a.textContent='Usar outro código';
-          a.href=location.pathname;$('welcomeHint').append(' ',a);
-        }
-      }
-    }finally{
-      running=false;update();
-      const delay=failures?Math.min(20000,2500*2**Math.min(failures,3)):2500;
-      timer=setTimeout(refresh,document.hidden?Math.max(10000,delay):delay);
-    }
-  }
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-  window.addEventListener('online',refresh);
-  update();refresh();
-})();
-
-}else{
 /* Browser participant. The desktop pins one database before exporting this page.
    No URL parameter, QR text or browser storage can redirect phone submissions. */
 const firebaseViewer = (()=>{
@@ -733,30 +560,16 @@ const firebaseViewer = (()=>{
   const db='https://bingo-ss-2027-default-rtdb.firebaseio.com';
   const allowed=/^https:\/\/[a-z0-9][a-z0-9-]{0,62}(?:\.firebaseio\.com|\.[a-z0-9-]+\.firebasedatabase\.app)$/;
   const base=db+'/bingoSS/';
-  const storageKey='bingo.participante.firebase.'+db;
   const key64=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
   const key32=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
   const validity=90000;
   const offline='Não foi possível confirmar a conexão. Confira a internet e tente novamente.';
   const error=(message,status=503)=>Object.assign(new Error(message),{status});
-  const renew=()=>error('Cadastre seu telefone novamente.',401);
   const available=()=>navigator.onLine!==false;
   let record=null,current=false,ready=false,source=null,revision=0,errors=0;
   let reconnectTimer,watchdog,fallbackTimer,expiryTimer,notifyTimer;
   let refresh=null,skew=0,timeKnown=false,syncing=false,pulseSource=-1,checkedAt=0;
   const logos=new Map(),pending=new Map(),retryLogo=new Map();
-  let registration=null;
-  try{registration=JSON.parse(sessionStorage.getItem(storageKey+'.sessao')||'null')}catch{}
-  function saveRegistration(data){
-    registration=data;
-    try{
-      if(data)sessionStorage.setItem(storageKey+'.sessao',JSON.stringify(data));
-      else sessionStorage.removeItem(storageKey+'.sessao');
-    }catch{}
-  }
-  function validPlayer(token){
-    return key64(token)&&registration?.token===token&&key32(record?.sessao)&&record.sessao===registration.sessao;
-  }
   function notify(){
     if(!refresh)return;
     clearTimeout(notifyTimer);
@@ -806,7 +619,7 @@ const firebaseViewer = (()=>{
 
   // Only allow the known public record. Never apply incoming path components
   // to prototypes. RTDB patch paths can contain more than one component.
-  const fields=new Set(['sessao','version','round','ball','pulso','json']);
+  const fields=new Set(['sessao','version','round','ball','pulso','json','presenca']);
   function apply(path,value){
     if(typeof path!=='string'||path.length>512)throw error(offline);
     const parts=path.split('/').filter(Boolean);
@@ -827,10 +640,6 @@ const firebaseViewer = (()=>{
       for(const [key,entry] of Object.entries(value))apply(path+'/'+key,entry);
     }else apply(path,value);
     if(record!==null&&(!record||typeof record!=='object'||Array.isArray(record)))throw error(offline);
-    if(registration&&(!record||record.sessao!==registration.sessao)){
-      saveRegistration(null);
-      try{sessionStorage.removeItem(storageKey)}catch{}
-    }
     current=ready=true;
     const pulso=record?.pulso;
     if(Number.isFinite(pulso)&&!timeKnown){
@@ -906,6 +715,11 @@ const firebaseViewer = (()=>{
   }
   function start(fn){
     refresh=fn;
+    // A captive or sleeping connection can keep emitting keep-alives while
+    // missing the actual game. Refresh the stream if its game pulse stalls.
+    setInterval(()=>{
+      if(source&&record?.pulso&&!document.hidden&&Date.now()+skew-record.pulso>58000)connect();
+    },30000);
     window.addEventListener('online',connect);
     window.addEventListener('offline',suspend);
     window.addEventListener('pagehide',suspend);
@@ -930,7 +744,7 @@ const firebaseViewer = (()=>{
   }
   async function read(){
     if(!ready||!current||!available())throw error(offline);
-    if(!alive())return {live:false};
+    if(!alive())return {live:false,ended:record===null};
     const {version,json,sessao}=record;
     if(!key32(sessao)||!key64(version)||typeof json!=='string'||json.length>1048576)throw error(offline);
     const state=JSON.parse(json);
@@ -950,200 +764,272 @@ const firebaseViewer = (()=>{
       for(const [item,hash] of images)item.logo=logos.get(hash)||'';
       if(record?.json!==json||record?.version!==version||!alive())return read();
     }
-    return {live:true,state,version};
+    return {live:true,state,version,sessao,ball:record.ball,presenca:record.presenca===true};
   }
-  async function request(path,data){
-    if(path==='live')return read();
-    if(!alive()||!available()||!key32(record.sessao))throw error('Aguarde a transmissão voltar ao vivo.');
-    const {sessao,version,ball}=record;
-    if(path==='register'){
-      const phone=data?.phone;
-      if(typeof phone!=='string'||!/^[1-9]{2}[0-9]{8,9}$/.test(phone))throw error('Informe o telefone com DDD.',400);
-      const player=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
-      await send('cadastros/'+player,{phone,sessao});
-      if(sessao!==record?.sessao)throw renew();
-      saveRegistration({token:player,sessao});
-      return {ok:true,player};
+  async function personal(player,kind,version,ball){
+    const {sessao,token,phone}=player;
+    if(!alive()||!record?.presenca||record.sessao!==sessao||!key32(sessao)||!key64(token))
+      throw error('Aguarde a transmissão voltar ao vivo.',409);
+    if(kind==='block')return await send('situacao/'+token)===true;
+    const at={'.sv':'timestamp'};
+    if(kind==='presence'){
+      if(player.registered)return send('cadastros/'+token+'/at',at);
+      return send('cadastros/'+token,{sessao,phone:'',at});
     }
-    if(path!=='bingo'||!validPlayer(data?.player))throw renew();
-    if(!key64(version)||data.version!==version)throw error('A rodada mudou. Confira a cartela.',409);
-    if(!Number.isInteger(ball)||ball<1||ball>75)throw error('Aguarde a primeira bola da rodada.',409);
-    if(registration.sent===version)throw error('Seu aviso já foi enviado nesta rodada.',409);
-    try{
-      await send('avisos/'+version+'/'+data.player,{ball,at:{'.sv':'timestamp'}});
-    }catch(e){
-      if(!validPlayer(data.player))throw renew();
-      if(e.status===401||e.status===403){
-        if(record?.version!==version||record?.ball!==ball)throw error('A rodada ou a bola mudou. Confira a cartela.',409);
-        throw error('Não foi possível confirmar o aviso. Se já enviou, fale com a organização. Caso contrário, cadastre-se novamente.',401);
-      }
-      throw e;
-    }
-    if(validPlayer(data.player))saveRegistration({...registration,sent:version});
-    return {ok:true};
+    if(kind==='register'&&/^[1-9]{2}[0-9]{8,9}$/.test(phone))
+      return send('cadastros/'+token,{sessao,phone,at});
+    if(!key64(version)||record.version!==version)throw error('A rodada mudou. Confira a cartela.',409);
+    if(kind!=='claim'||!player.registered||!Number.isInteger(ball)||ball<1||ball>75||ball!==record.ball)
+      throw error('A bola mudou. Confira a cartela e tente de novo.',409);
+    return send('avisos/'+version+'/'+token,{ball,at});
   }
-  return {start,request,validPlayer,storageKey};
+  return {start,read,personal,db};
 })();
 
 ;(()=>{
   'use strict';
-  const direct=true,storageKey=firebaseViewer.storageKey;
-  async function request(path,data){return firebaseViewer.request(path,data)}
-  const validPlayer=x=>typeof x==='string'&&/^[a-f0-9]{64}$/i.test(x);
-  let player='',live=false,version='',sent='',posting=false,running=false,last='',failures=0,connected=false,timer;
-  try{const saved=sessionStorage.getItem(storageKey);if(validPlayer(saved))player=saved}catch{}
-  function remember(value){
-    player=value;
-    try{if(value)sessionStorage.setItem(storageKey,value);else sessionStorage.removeItem(storageKey)}catch{}
-  }
-  const paint=createPanel('viewer');
-  $('share').hidden=true;$('full').hidden=true;
-  const action=document.createElement('button');
-  action.id='playerAction';action.className='btn primary';action.type='button';
-  const notice=document.createElement('p');notice.id='playerNotice';notice.setAttribute('role','status');
-  document.querySelector('.actions').append(action);
-  $('bingo').append(notice);notice.hidden=true;
-  const empty=emptyGame();
+  const {start,read,db,personal}=firebaseViewer;
+  const paint=createPanel('viewer'),empty=emptyGame(),modal=$('dialog');
+  document.querySelector('.actions').insertAdjacentHTML('beforeend','<button type="button" id="playerAction" class="btn primary" disabled>Cadastrar telefone</button>');
+  $('bingo').insertAdjacentHTML('beforeend','<p id="playerNotice" role="status" hidden></p>');
+  const action=$('playerAction'),notice=$('playerNotice');
   paint(empty,true);
-  function notify(text){
-    clearTimeout(notify.timer);notice.textContent=text;notice.hidden=false;
-    notify.timer=setTimeout(()=>notice.hidden=true,5600);
+  let board=null,live=false,painted='',refreshing=false,again=false;
+  let player=null,blocked=false,pulseAt=0,blockAt=0,pulsing=null,checking=null,registering=false,claiming=null;
+  const storageKey='bingo.participante.v5.'+db;
+  const tokenOK=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+  function notify(message){
+    clearTimeout(notify.timer);notice.textContent=message;notice.hidden=false;
+    notify.timer=setTimeout(()=>notice.hidden=true,4600);
+  }
+  function digitsBR(input){
+    if(typeof input!=='string'||!/^\+?[0-9\s.()\-]+$/.test(input.trim()))return '';
+    let n=input.replace(/\D/g,'');
+    if(input.trim().startsWith('+')||n.length>11){
+      if(!n.startsWith('55'))return '';
+      n=n.slice(2);
+    }
+    return /^[1-9]{2}(?:9\d{8}|[2-5]\d{7})$/.test(n)&&!(/^(\d)\1+$/.test(n))?n:'';
+  }
+  // Keep a single browser identity for the current broadcast. If storage
+  // is disabled, fall back to tab storage, then memory for this open page.
+  let store=null;
+  for(const name of ['localStorage','sessionStorage']){
+    try{const s=window[name];s.setItem(storageKey+'.probe','1');s.removeItem(storageKey+'.probe');store=s;break}catch{}
+  }
+  function saved(){
+    try{
+      const item=JSON.parse(store?.getItem(storageKey)||'null');
+      if(!item||!tokenOK(item.token)||item.sessao!==board?.sessao)return null;
+      return {sessao:item.sessao,token:item.token,registered:item.registered===true,sent:tokenOK(item.sent)?item.sent:''};
+    }catch{return null}
+  }
+  // Persist the receipt, never the telephone. The next heartbeat only updates at.
+  function persist(){
+    try{store?.setItem(storageKey,JSON.stringify(player))}catch{}
+  }
+  function resetClaim(){
+    claiming=null;
+    if(modal.open&&$('confirmBingo'))modal.close();
+  }
+  function resetIdentity(next){
+    resetClaim();
+    if(modal.open)modal.close();
+    player=next;blocked=false;registering=false;pulseAt=blockAt=0;checking=pulsing=null;
+  }
+  function reconcile(){
+    const other=saved();
+    if(!other)return;
+    if(other.token!==player?.token){resetIdentity(other);return}
+    if(other.registered&&!player.registered){
+      player.registered=other.registered;
+      if(modal.open&&$('registration'))modal.close();
+    }
+    if(other.sent&&other.sent===board?.version&&other.sent!==player.sent){
+      player.sent=other.sent;resetClaim();
+    }
+  }
+  window.addEventListener('storage',e=>{
+    if(e.key===storageKey&&board&&player){reconcile();update()}
+  });
+  function identify(){
+    const previous=saved();
+    if(previous){resetIdentity(previous);return}
+    const bytes=crypto.getRandomValues(new Uint8Array(32));
+    const token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    resetIdentity({token,sessao:board.sessao,registered:false,sent:''});
+    persist();
+    reconcile();
   }
   function update(){
-    const done=!!version&&sent===version;
-    action.disabled=posting||!live||done;
-    action.className='btn '+(done?'playerDone':player?'playerReady':'primary');
-    action.textContent=done?'Aviso enviado':player?'BINGO':'Cadastrar telefone';
-    if($('confirmBingo'))$('confirmBingo').disabled=posting||!live||done;
-    if($('registerSubmit'))$('registerSubmit').disabled=posting||!live;
+    const done=!!player?.sent&&player.sent===board?.version;
+    const registered=!!player?.registered;
+    const unavailable=!live||!board?.presenca||!player;
+    action.disabled=unavailable||blocked||registering||!!claiming||done||(registered&&!board?.ball);
+    action.className='btn '+(blocked?'playerBlocked':done?'playerDone':registered?'playerReady':'primary');
+    action.textContent=blocked?'Avisos bloqueados':done?'Aviso enviado':registered?'BINGO':
+      board&&!board.presenca?'Apenas visualização':'Cadastrar telefone';
+    action.title=registered&&!board?.ball?'Aguarde a primeira bola da rodada.':action.textContent;
+    $('dismiss').disabled=registering||!!claiming;
+    if($('registerSubmit'))$('registerSubmit').disabled=unavailable||blocked||registering;
+    if($('confirmBingo'))$('confirmBingo').disabled=action.disabled;
+    if($('claimCancel'))$('claimCancel').disabled=!!claiming;
   }
-  function setPosting(value){
-    posting=value;
-    $('dismiss').disabled=value;update();
+  modal.addEventListener('cancel',e=>{if(registering||claiming)e.preventDefault()});
+  const outside=modal.onclick;
+  modal.onclick=e=>{if(!registering&&!claiming)outside(e)};
+  modal.addEventListener('close',()=>{if(!modal.open&&$('playerPhone'))$('playerPhone').value=''});
+  async function checkBlock(who,force=false){
+    if(!who?.registered||who!==player||!live||!board?.presenca)return;
+    if(!force&&(Date.now()<blockAt||checking))return;
+    const job=checking=Symbol();
+    blockAt=Date.now()+11500;
+    try{
+      const denied=await personal(who,'block');
+      if(who!==player||checking!==job)return;
+      if(blocked!==denied){
+        blocked=denied;
+        if(denied){
+          resetClaim();
+          if(modal.open&&$('registration'))modal.close();
+        }
+        notify(denied?'A organização bloqueou os avisos. Você pode continuar assistindo.':'Avisos liberados pela organização.');
+        update();
+      }
+    }catch{if(checking===job)blockAt=Date.now()+5500}
+    finally{if(checking===job)checking=null}
   }
-  $('dialog').addEventListener('cancel',e=>{if(posting)e.preventDefault()});
-  const previousClick=$('dialog').onclick;
-  $('dialog').onclick=e=>{if(!posting)previousClick(e)};
-  $('dialog').addEventListener('close',()=>{
-    const phone=$('playerPhone');if(phone)phone.value='';
-  });
-  function phoneDigits(text){
-    if(!/^\+?[0-9.()\s-]+$/.test(text.trim()))return '';
-    let digits=text.replace(/\D/g,'');
-    if(text.trim().startsWith('+')||digits.length>11){
-      if(!digits.startsWith('55'))return '';
-      digits=digits.slice(2);
-    }
-    return /^[1-9]{2}\d{8,9}$/.test(digits)?digits:'';
+  // Watching alone also counts. No telephone is collected without submission.
+  async function pulse(){
+    if(!live||!board?.presenca||!player||document.hidden)return;
+    reconcile();
+    const who=player;
+    checkBlock(who);
+    if(pulsing||registering||Date.now()<pulseAt)return;
+    pulseAt=Date.now()+24500;
+    const job=pulsing=Symbol();
+    try{await personal(who,'presence')}
+    catch{
+      if(who!==player)return;
+      pulseAt=Date.now()+6500;
+      reconcile();checkBlock(who,true);
+    }finally{if(pulsing===job)pulsing=null}
   }
-  function register(message=''){
-    const content=dialog('Cadastrar telefone','playerDialog');
-    content.innerHTML=`<form id="registration" autocomplete="off">
-      <p>Cadastre seu telefone para avisar quando completar a cartela. Você pode acompanhar o jogo sem cadastro.</p>
+  function register(){
+    const who=player;
+    const el=dialog('Cadastrar telefone','playerDialog');
+    el.innerHTML=`<form id="registration">
+      <p>Informe seu número para enviar um aviso de bingo. Você pode assistir sem se cadastrar.</p>
       <label for="playerPhone">Telefone com DDD</label>
-      <input id="playerPhone" type="tel" inputmode="tel" required autocomplete="off" maxlength="25" placeholder="(12) 99999-9999">
-      <p class="playerConsent">Ao cadastrar, você envia seu telefone ao organizador pelo Google Firebase para a conferência do bingo. O telefone fica restrito à organização. A exclusão ocorre ao encerrar com internet ou na próxima transmissão. Sem SMS.</p>
-      <p class="playerError" id="playerError" role="alert"></p>
-      <button class="btn primary" type="submit" id="registerSubmit">Cadastrar</button></form>`;
-    $('playerError').textContent=message;
+      <input id="playerPhone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="25" placeholder="(12) 99999-9999">
+      <p class="playerConsent">Confira o número antes de cadastrar. Ele ficará vinculado a este navegador até o fim da transmissão. A organização verá o telefone, sua presença e seus avisos. O público não verá o número.</p>
+      <p id="playerError" class="playerError" role="alert"></p>
+      <button id="registerSubmit" class="btn primary" type="submit">Cadastrar</button></form>`;
     $('playerPhone').focus();
     $('registration').onsubmit=async e=>{
       e.preventDefault();
-      if(posting||!live)return;
-      const phone=phoneDigits($('playerPhone').value);
-      if(!phone){
-        $('playerError').textContent='Informe o DDD e o telefone com 10 ou 11 dígitos.';
-        $('playerPhone').focus();return;
-      }
-      $('playerError').textContent='';setPosting(true);
-      $('registerSubmit').textContent='Cadastrando…';
+      if(who!==player||blocked||registering||!live||who.registered)return;
+      const phone=digitsBR($('playerPhone').value);
+      if(!phone){$('playerError').textContent='Informe o DDD e os 8 dígitos do fixo ou os 9 do celular.';$('playerPhone').focus();return}
+      registering=true;update();$('playerError').textContent='';
+      $('registerSubmit').textContent='Cadastrando…';$('playerPhone').disabled=true;
       try{
-        const data=await request('register',{phone});
-        if(!data.ok||!validPlayer(data.player))throw Error('Cadastro não confirmado. Tente novamente.');
-        remember(data.player);
-        $('playerPhone').value='';
-        $('dialog').close();
-        notify('Cadastro confirmado. Quando completar sua cartela, toque em BINGO.');
-      }catch(e){$('playerError').textContent=e.message}
-      finally{setPosting(false);$('registerSubmit').textContent='Cadastrar'}
+        await personal({...who,phone},'register');
+        if(who!==player)return;
+        who.registered=true;persist();pulseAt=Date.now()+24500;
+        modal.close();notify('Cadastro concluído. Você poderá avisar uma vez por rodada.');
+        checkBlock(who,true);
+      }catch(e){
+        await checkBlock(who,true);
+        if(who!==player||!modal.open||!$('registration'))return;
+        $('playerError').textContent=e.status===401||e.status===403?'Cadastro recusado. Confira o telefone e fale com a organização.':e.message;
+      }finally{
+        if(who===player){
+          registering=false;update();
+          if($('registerSubmit')){$('playerPhone').disabled=false;$('registerSubmit').textContent='Cadastrar'}
+        }
+      }
     };
   }
   function claim(){
-    const requested=version;
+    const who=player,version=board.version;
     const el=dialog('Confirmar bingo?','playerDialog');
-    el.innerHTML=`<p>Você completou a cartela? O organizador receberá seu aviso para conferir o resultado.</p>
-      <p class="playerError" id="playerError" role="alert"></p>`;
+    el.innerHTML='<p>Você completou a cartela? A organização receberá seu aviso. É permitido um aviso por rodada.</p><p id="playerError" class="playerError" role="alert"></p>';
     $('dialogFooter').innerHTML='<button type="button" class="btn" id="claimCancel">Cancelar</button><button type="button" class="btn primary" id="confirmBingo">Enviar aviso</button>';
-    $('claimCancel').onclick=()=>$('dialog').close();
+    $('claimCancel').onclick=()=>modal.close();
     $('confirmBingo').onclick=async()=>{
-      if(posting||!live||requested!==version||sent===version||!player)return;
-      $('playerError').textContent='';setPosting(true);
-      $('claimCancel').disabled=true;$('confirmBingo').textContent='Enviando…';
-      let reset=false;
+      if(who!==player||!modal.open||version!==board?.version||action.disabled||!who.registered)return;
+      const job=claiming=Symbol();
+      const current=()=>job===claiming&&player===who&&version===board?.version;
+      update();$('confirmBingo').textContent='Enviando…';$('playerError').textContent='';
       try{
-        const data=await request('bingo',{player,version:requested});
-        if(!data.ok)throw Error('Não foi possível confirmar seu aviso. Tente novamente.');
-        sent=requested;
-        $('dialog').close();
-        notify(requested===version?'Aviso enviado. Aguarde a conferência do organizador.':'Seu aviso foi recebido para a rodada anterior.');
+        await personal(who,'claim',version,board.ball);
+        if(!current())return;
+        who.sent=version;persist();modal.close();notify('Aviso enviado. Aguarde a conferência da organização.');
       }catch(e){
-        if(e.status===401||/cadast|jogador inv|identifica|credencial|expirou/i.test(e.message)){
-          remember('');reset=true;
-        }else if(requested!==version){
-          $('dialog').close();notify('A rodada mudou. Confira sua cartela novamente.');
-        }else if(/já .*(envi|recebid|registrad|avis)/i.test(e.message)){
-          sent=requested;$('dialog').close();notify('Seu aviso já foi recebido. Aguarde a conferência.');
-        }else $('playerError').textContent=e.message;
+        if(!current())return;
+        await checkBlock(who,true);
+        if(!current())return;
+        reconcile();
+        if(!current())return;
+        $('playerError').textContent=e.status===409?e.message:'Aviso não confirmado. Se você já enviou nesta rodada, aguarde a organização. Caso contrário, confira a conexão.';
       }finally{
-        setPosting(false);$('claimCancel').disabled=false;$('confirmBingo').textContent='Enviar aviso';
-      }
-      if(reset){
-        $('dialog').close();
-        notify('Cadastre seu telefone novamente para enviar o aviso.');
+        if(current()){
+          claiming=null;update();
+          if($('confirmBingo'))$('confirmBingo').textContent='Enviar aviso';
+        }
       }
     };
   }
   action.onclick=()=>{
-    if(posting||!live||sent===version)return;
+    if(!live||!player)return;
+    reconcile();update();
+    if(action.disabled)return;
     notice.hidden=true;
-    if(player)claim();else register();
+    if(player.registered)claim();else register();
   };
   async function refresh(){
-    if(running)return;
-    running=true;clearTimeout(timer);
+    if(refreshing){again=true;return}
+    refreshing=true;
     try{
-      const data=await request('live');
-      if(data.live&&player&&!firebaseViewer.validPlayer(player)){
-        remember('');sent='';if($('dialog').open&&$('confirmBingo')&&!posting)$('dialog').close();
+      const next=await read();
+      live=next.live;
+      const state=live?next.state:empty;
+      const key=JSON.stringify([state,live]);
+      if(key!==painted){paint(state,!live);painted=key}
+      if(live){
+        const previous=board;
+        board=next;
+        if(next.presenca&&player?.sessao!==next.sessao)identify();
+        if(previous&&previous.version!==next.version){
+          // Invalidate even an in-flight confirmation from the previous round.
+          resetClaim();blockAt=0;
+          notify('Nova rodada. Confira a cartela.');
+        }
+        showStatus('Ao vivo','live');pulse();
+      }else{
+        if(next.ended){
+          try{
+            const stored=JSON.parse(store?.getItem(storageKey)||'null');
+            if(!board||stored?.sessao===board.sessao)store?.removeItem(storageKey);
+          }catch{}
+          if(player)resetIdentity(null);
+          board=null;
+        }
+        showStatus('Aguardando','pending');
       }
-      if(typeof data?.live!=='boolean')throw Error();
-      if(data.live&&(!data.state||typeof data.version!=='string'||!data.version))throw Error();
-      const received=data.live?data.state:empty;
-      const stateKey=JSON.stringify([data.live,received]);
-      if(stateKey!==last){paint(received,!data.live);last=stateKey}
-      if(data.live&&version&&version!==data.version){
-        if($('dialog').open&&$('confirmBingo')&&!posting)$('dialog').close();
-        notify('Nova rodada. Confira os números da sua cartela.');
-      }
-      if(data.live)version=data.version;
-      live=data.live;failures=0;connected=true;
-      if(live)showStatus('Ao vivo','live');else showStatus('Aguardando','pending');
-    }catch{
-      failures++;live=false;showStatus('Reconectando…','error');
-      if(!connected&&failures>=3){
-        $('welcomeTitle').textContent='Aguardando conexão';
-        $('welcomeHint').textContent='Confira sua internet. O painel tentará reconectar sozinho.';
-      }
-    }finally{
-      running=false;update();
-      const delay=failures?Math.min(20000,2500*2**Math.min(failures,3)):2500;
-      timer=setTimeout(refresh,document.hidden?Math.max(10000,delay):delay);
+    }catch{live=false;showStatus('Reconectando…','error')}
+    finally{
+      refreshing=false;update();
+      if(again){again=false;queueMicrotask(refresh)}
     }
   }
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-  window.addEventListener('online',refresh);
-  update();firebaseViewer.start(refresh);refresh();
+  function resume(){pulseAt=blockAt=0;refresh()}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
+  window.addEventListener('online',resume);
+  window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
+  start(refresh);update();refresh();
+  setInterval(refresh,2500);
 })();
 
-}
 </script></body></html>
